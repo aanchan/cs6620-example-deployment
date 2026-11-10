@@ -1,0 +1,9 @@
+# Terraform
+.terraform/
+*.tfplan
+*.tfstate
+*.tfstate.*
+crash.log
+
+# Marp build output
+slides/*.png

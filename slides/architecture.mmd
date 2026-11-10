@@ -1,0 +1,53 @@
+flowchart LR
+    classDef user        fill:#dbeafe,stroke:#3b82f6,color:#1e3a5f
+    classDef cicd        fill:#1f2937,stroke:#374151,color:#f9fafb
+    classDef cdn         fill:#7c3aed,stroke:#5b21b6,color:#fff
+    classDef s3          fill:#166534,stroke:#14532d,color:#fff
+    classDef alb         fill:#c2410c,stroke:#9a3412,color:#fff
+    classDef nat         fill:#0369a1,stroke:#075985,color:#fff
+    classDef ec2         fill:#b45309,stroke:#92400e,color:#fff
+    classDef sg          fill:#e5e7eb,stroke:#6b7280,color:#374151
+    classDef subnet_pub  fill:#fef9c3,stroke:#ca8a04,color:#374151
+    classDef subnet_priv fill:#fce7f3,stroke:#db2777,color:#374151
+
+    %% External actors
+    WSUser["🌐 Browser<br>WebSocket client"]:::user
+    WebUser["🌐 Browser<br>Frontend user"]:::user
+    GHA["⚙️ GitHub Actions<br>CI/CD pipeline"]:::cicd
+
+    %% Frontend delivery
+    CF["☁️ CloudFront CDN<br>https://demo.example.com"]:::cdn
+    S3FE["🪣 S3 Bucket<br>Frontend static files"]:::s3
+
+    %% Model storage
+    S3M["🪣 S3 Bucket<br>Model storage"]:::s3
+
+    subgraph VPC["AWS VPC — 10.0.0.0/16  (ca-central-1)"]
+
+        subgraph PubSubnets["Public Subnets — 10.0.1.0/24 and 10.0.2.0/24"]
+            ALB["⚖️ Application Load Balancer<br>:80 → redirect HTTPS<br>:443 → forward to EC2:8765<br>Health check → EC2:8080/health"]:::alb
+            NAT["🔀 NAT Gateway<br>+ Elastic IP<br>Outbound internet for private subnet"]:::nat
+        end
+
+        subgraph PrivSubnet["Private Subnet — 10.0.10.0/24"]
+            EC2["🖥️ EC2  g4dn.xlarge<br>Deep Learning AMI<br>━━━━━━━━━━━━━━━━━━━━<br>Docker: nemo-decoder<br>:8765 WebSocket server<br>:8080 Health check HTTP"]:::ec2
+        end
+
+    end
+
+    %% WebSocket user flow
+    WSUser     -->|"wss:// port 443"| ALB
+    ALB        -->|"ws:// port 8765"| EC2
+
+    %% Frontend user flow
+    WebUser    -->|"https"| CF
+    CF         -->|"http origin"| S3FE
+
+    %% GitHub Actions deployment flows
+    GHA        -->|"SSM SendCommand<br>(no SSH needed)"| EC2
+    GHA        -->|"s3 sync + CloudFront<br>invalidation"| S3FE
+    GHA        -->|"s3 cp deploy-trigger.txt<br>model version check"| S3M
+
+    %% EC2 outbound
+    EC2        -->|"model download<br>via NAT"| S3M
+    EC2        -->|"Docker Hub pull<br>HuggingFace download<br>via NAT"| NAT
